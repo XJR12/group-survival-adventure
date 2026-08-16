@@ -28,6 +28,11 @@
     const r = Game.doAction(st, actionId, params || {});
     UI.log(st, r.logs);
     if (actionId === 'scavenge') UI.zoneModalOpen = false;
+    const itemActions = ['use_item', 'use_food', 'use_drink', 'read', 'play', 'fill_gas'];
+    if (itemActions.indexOf(actionId) >= 0) {
+      UI.itemModalOpen = false;
+      UI.drawerOpen = false;
+    }
     if (st.ending) { UI.drawerOpen = false; UI.show('ending'); return; }
     UI.render();
   };

@@ -1,4 +1,4 @@
-// 页面冒烟测试（开发用）：node js/ui_smoke.js
+// 页面冒烟测试（开发用）：node js/debug/ui_smoke.js
 const os = require('os');
 const path = require('path');
 const fs = require('fs');

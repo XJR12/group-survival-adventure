@@ -159,19 +159,20 @@
     const usable = state.backpack.concat(state.storage).filter(function (i) { return i.qty > 0 && Game.itemUsable(state, Game.item(i.itemId)); });
     acts.push({ id: 'rest', label: '😌 休息（恢复精力）', cost: 0, risk: '' });
     acts.push({ id: 'scavenge', label: '🧭 外出搜刮', cost: '精力 1+' + (1 + Game.mod(state, 'scavengeCost', 0) + Game.mod(state, 'scavengeEnergy', 0)), risk: '可能遭遇丧尸', disabled: energy < 2 });
-    if (food.length) acts.push({ id: 'use_food', label: '🍽️ 进食', cost: '耗一行动轮', risk: '', params: { category: 'food' } });
-    if (drink.length) acts.push({ id: 'use_drink', label: '💧 饮水', cost: '耗一行动轮', risk: '', params: { category: 'drink' } });
+    // 独立进食/饮水按钮暂时注释，统一走“使用物品”
+    // if (food.length) acts.push({ id: 'use_food', label: '🍽️ 进食', cost: '', risk: '', params: { category: 'food' } });
+    // if (drink.length) acts.push({ id: 'use_drink', label: '💧 饮水', cost: '', risk: '', params: { category: 'drink' } });
     if (usable.length) acts.push({ id: 'open_bag', label: '🎒 使用物品', cost: '', risk: '' });
-    if (Game.hasItem(state, 'book')) acts.push({ id: 'read', label: '📖 阅读', cost: '耗一行动轮', risk: '' });
-    if (Game.hasItem(state, 'game') && Game.hasItem(state, 'battery')) acts.push({ id: 'play', label: '🎮 打游戏', cost: '耗一行动轮+电池', risk: '' });
+    if (Game.hasItem(state, 'book')) acts.push({ id: 'read', label: '📖 阅读', cost: '', risk: '' });
+    if (Game.hasItem(state, 'game') && Game.hasItem(state, 'battery')) acts.push({ id: 'play', label: '🎮 打游戏', cost: '电池', risk: '' });
     if ((h.mods && (h.mods.waterSource === 'river' || h.mods.waterSource === 'condenser')) || state.houseId === 'boat') acts.push({ id: 'purify', label: '🫖 净化/取水', cost: '耗一行动轮', risk: '' });
     if (h.mods && h.mods.fish) acts.push({ id: 'fish', label: '🎣 捕鱼', cost: '耗一行动轮+精力2', risk: '' });
     if (state.vehicle && !state.vehicle.repaired) acts.push({ id: 'repair_vehicle', label: '🔧 修理车辆', cost: '耗一行动轮+精力2', risk: '检定失败' });
-    if (state.vehicle && state.vehicle.repaired && state.vehicle.gas < 100 && Game.countItem(state, 'gas', 'storage') + Game.countItem(state, 'gas', 'backpack') > 0) acts.push({ id: 'fill_gas', label: '⛽ 给车加油', cost: '耗一行动轮', risk: '' });
+    if (state.vehicle && state.vehicle.repaired && state.vehicle.gas < 100 && Game.countItem(state, 'gas', 'storage') + Game.countItem(state, 'gas', 'backpack') > 0) acts.push({ id: 'fill_gas', label: '⛽ 给车加油', cost: '', risk: '' });
     if (state.girlfriend) acts.push({ id: 'interact_gf', label: '💑 陪女友', cost: '精力1', risk: '', disabled: energy < 1 });
     if (state.roommates) acts.push({ id: 'interact_room', label: '👥 和室友相处', cost: '精力1', risk: '', disabled: energy < 1 });
     acts.push({ id: 'watch', label: '🛡️ 安排守夜', cost: '耗一行动轮', risk: '', disabled: state.actionsLeft <= 1 ? false : false });
-    acts.push({ id: 'sleep', label: '🌙 睡觉（结束今天）', cost: '', risk: '' });
+    acts.push({ id: 'sleep', label: '🌙 睡觉（结束今天）', cost: '按一轮结算', risk: '' });
     if (Game.canFlee(state)) acts.push({ id: 'flee_city', label: '🚗 驱车逃离城市！', cost: '耗一行动轮', risk: '连过3次高危检定' });
     return acts;
   };
@@ -193,15 +194,12 @@
     }
     else if (actionId === 'use_item' || actionId === 'use_food' || actionId === 'use_drink') {
       Game.useItem(state, params.itemId, logs);
-      Game.endRound(state, logs);
     }
     else if (actionId === 'read') {
       Game.useItem(state, 'book', logs);
-      Game.endRound(state, logs);
     }
     else if (actionId === 'play') {
       Game.useItem(state, 'game', logs);
-      Game.endRound(state, logs);
     }
     else if (actionId === 'scavenge') {
       const zone = Game.zone(params.zoneId);
@@ -287,13 +285,7 @@
       Game.endRound(state, logs);
     }
     else if (actionId === 'fill_gas') {
-      const cost = Game.actionCost(state, 1);
-      Game.spendEnergy(state, cost, logs);
-      if (Game.hasItem(state, 'gas', 'storage')) Game.removeItem(state, 'gas', 1, 'storage');
-      else Game.removeItem(state, 'gas', 1, 'backpack');
-      state.vehicle.gas = Math.min(100, state.vehicle.gas + 25);
-      logs.push({ text: '油量 +25（' + state.vehicle.gas + '/100）。', cls: 'good' });
-      Game.endRound(state, logs);
+      Game.useItem(state, 'gas', logs);
     }
     else if (actionId === 'interact_gf') {
       Game.spendEnergy(state, 1, logs);
@@ -321,8 +313,16 @@
       Game.endRound(state, logs);
     }
     else if (actionId === 'sleep') {
-      logs.push({ text: '你早早睡下了。', cls: 'info' });
-      Game.nightPhase(state, logs);
+      logs.push({ text: '你决定提前睡下，结束今天。', cls: 'info' });
+      Game.roundDecay(state, logs);
+      state.actionsLeft = Math.max(0, state.actionsLeft - 1);
+      const end = Game.checkEnding(state);
+      if (end) {
+        state.ending = end;
+        ended = true;
+      } else {
+        Game.nightPhase(state, logs);
+      }
     }
     else if (actionId === 'flee_city') {
       const checks = [

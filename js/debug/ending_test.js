@@ -1,8 +1,8 @@
-// 结局验证（开发用）：node js/ending_test.js
+// 结局验证（开发用）：node js/debug/ending_test.js
 global.window = global;
 const fs = require('fs');
 const path = require('path');
-const ROOT = path.join(__dirname, '..');
+const ROOT = path.join(__dirname, '..', '..');
 const FILES = [
   'js/data/items.js', 'js/data/traits.js', 'js/data/characters.js', 'js/data/houses.js', 'js/data/zones.js', 'js/data/events.js',
   'js/core/state.js', 'js/core/save.js', 'js/core/combat.js', 'js/core/event.js', 'js/core/time.js', 'js/core/actions.js'
@@ -39,6 +39,8 @@ function loop(st, onRescue, maxDays) {
     if (st.pendingRescue) { st.pendingRescue = false; onRescue(st); continue; }
     if (st.pendingEvent) { const logs = []; Game.resolveEventOption(st, 0, logs); continue; }
     if (st.pendingCombat) { Game.doAction(st, 'combat', { zoneId: st.pendingCombat.zoneId, choice: 'flee' }); continue; }
+    if (st.attrs.hunger < 60) { Game.doAction(st, 'use_item', { itemId: 'can' }); continue; }
+    if (st.attrs.thirst < 60) { Game.doAction(st, 'use_item', { itemId: 'water' }); continue; }
     if (st.attrs.health < 60) { Game.doAction(st, 'use_item', { itemId: 'medkit' }); continue; }
     Game.doAction(st, 'sleep', {});
   }

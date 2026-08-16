@@ -1,12 +1,12 @@
 // ============================================================
-// 自动模拟器（无 UI 冒烟测试）：node js/sim.js [局数]
-// 用法：node js/sim.js 2
+// 自动模拟器（无 UI 冒烟测试）：node js/debug/sim.js [局数]
+// 用法：node js/debug/sim.js 2
 // ============================================================
 global.window = global;
 const fs = require('fs');
 const path = require('path');
 
-const ROOT = path.join(__dirname, '..');
+const ROOT = path.join(__dirname, '..', '..');
 const FILES = [
   'js/data/items.js', 'js/data/traits.js', 'js/data/characters.js', 'js/data/houses.js', 'js/data/zones.js', 'js/data/events.js',
   'js/core/state.js', 'js/core/save.js', 'js/core/combat.js', 'js/core/event.js', 'js/core/time.js', 'js/core/actions.js'
