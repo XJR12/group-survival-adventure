@@ -72,6 +72,7 @@
 
   Game.rollEvent = function (state) {
     const noNeg = Game.traitBool(state, 'noNegative');
+    const h = Game.house(state);
     const pool = window.EVENTS.filter(function (e) {
       if (e.forced) return false;
       if (noNeg && e.negative) return false;
@@ -83,11 +84,24 @@
       return true;
     });
     if (!pool.length) return null;
-    const total = pool.reduce(function (s, e) { return s + e.weight; }, 0);
+    const weighted = pool.map(function (e) {
+      let w = e.weight;
+      // 患病事件权重：房屋疾病概率 / 卫生下降速度提高，维生素片三天内降低 20%
+      if (e.id === 'get_sick') {
+        w = w * (1 + Game.mod(state, 'diseaseChance', 0));
+        if (h.mods && h.mods.hygieneRate) w = w * h.mods.hygieneRate;
+        const resistDay = state.flags.diseaseResistDay || 0;
+        if (state.day - resistDay < 3) w = w * 0.8;
+      }
+      // 超市仓库被抢事件：raidChance 提高袭击概率
+      if (e.id === 'supermarket_raid' && h.mods && h.mods.raidChance) w = w * (1 + h.mods.raidChance);
+      return { e: e, w: Math.max(1, Math.round(w)) };
+    });
+    const total = weighted.reduce(function (s, x) { return s + x.w; }, 0);
     let r = Game.rand(1, total), acc = 0;
-    for (let i = 0; i < pool.length; i++) {
-      acc += pool[i].weight;
-      if (r <= acc) return pool[i];
+    for (let i = 0; i < weighted.length; i++) {
+      acc += weighted[i].w;
+      if (r <= acc) return weighted[i].e;
     }
     return null;
   };

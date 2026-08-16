@@ -35,6 +35,12 @@
     if (attr === 'spirit') return Math.round(100 * (1 + Game.mod(state, 'spiritMaxMult', 0)));
     return 100;
   };
+  // 照片被动：携带时每日精神自然下降减缓 10%（怀旧词条翻倍）
+  Game.spiritDecayMult = function (state) {
+    if (!Game.hasItem(state, 'photo')) return 1;
+    const m = Game.mod(state, 'photoMult', 1);
+    return Math.max(0.5, 1 - 0.1 * m);
+  };
 
   // ---------- 物品工具 ----------
   Game.hasItem = function (state, id, where) {

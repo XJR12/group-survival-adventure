@@ -1,7 +1,8 @@
 // 问题复现（开发用）：node js/debug/bug_repro.js
 const path = require('path');
 const { chromium } = require('C:/Users/帕宝机器人/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright-core');
-const URL = 'file:///E:/%E7%BE%A4%E5%8F%8B%E7%94%9F%E5%AD%98%E5%A4%A7%E5%86%92%E9%99%A9/index.html';
+const { pathToFileURL } = require('url');
+const URL = pathToFileURL(path.join(__dirname, '..', '..', 'index.html')).href;
 
 (async () => {
   const browser = await chromium.launch({

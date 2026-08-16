@@ -9,7 +9,10 @@
     const round = state.roundInDay + 1;
     if (round === 3) c += Game.mod(state, 'nightEnergy', 0);
     if (state.status.coffeeNext) { c -= 1; state.status.coffeeNext = false; }
-    if (state.flags.oldWoundToday && !state.flags.oldWoundUsed) { c += 1; state.flags.oldWoundUsed = true; }
+    // 旧伤复发：当天一个行动轮额外消耗 1 精力；止痛药可无视一天
+    if (state.flags.oldWoundToday && !state.flags.oldWoundUsed && state.flags.ignoreOldWound !== state.day) { c += 1; state.flags.oldWoundUsed = true; }
+    // 图书馆·硬桌腰背：当天一个行动轮额外消耗 1 精力
+    if (state.flags.backPainToday && !state.flags.backPainUsed) { c += 1; state.flags.backPainUsed = true; }
     return Math.max(0, c);
   };
 
@@ -59,6 +62,12 @@
     if (item.kind === 'expired' && !Game.traitBool(state, 'ironStomach') && Math.random() < 0.3) {
       state.attrs.health = Game.clamp(state.attrs.health - 10, 0, 100);
       logs.push({ text: '过期食品让你食物中毒了（健康-10）！', cls: 'bad' });
+    }
+    // 脏水：40% 腹泻（铁胃可免疫）
+    if (item.kind === 'unclean' && !Game.traitBool(state, 'ironStomach') && Math.random() < 0.4) {
+      state.attrs.health = Game.clamp(state.attrs.health - 5, 0, 100);
+      state.attrs.energy = Game.clamp(state.attrs.energy - 10, 0, 100);
+      logs.push({ text: '不干净的水让你腹泻不止（健康-5，精力-10）！', cls: 'bad' });
     }
     if (item.id === 'candy' || item.id === 'chocolate') state.status.lastSweetDay = state.day;
     if (item.id === 'game') {
@@ -183,6 +192,7 @@
     state.flags.lastAction = actionId;
     const logs = [];
     const h = Game.house(state);
+    const actionsLeftBefore = state.actionsLeft;
     let ended = false;
 
     if (actionId === 'rest') {
@@ -351,7 +361,8 @@
     if (end && !state.ending) state.ending = end;
     if (state.ending) ended = true;
 
-    if (!state.ending && !state.pendingEvent && !state.pendingCombat && !state.pendingRescue && Math.random() < Game.randomEventChance(state)) {
+    // 突发事件只在“消耗了行动轮”的行动后触发，使用物品等免费行动不再乱刷事件
+    if (state.actionsLeft < actionsLeftBefore && !state.ending && !state.pendingEvent && !state.pendingCombat && !state.pendingRescue && Math.random() < Game.randomEventChance(state)) {
       const ev = Game.rollEvent(state);
       if (ev) {
         logs.push({ text: '—— 突发 ——', cls: 'title-line' });

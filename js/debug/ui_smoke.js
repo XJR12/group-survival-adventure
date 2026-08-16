@@ -3,10 +3,11 @@ const os = require('os');
 const path = require('path');
 const fs = require('fs');
 const { chromium } = require('C:/Users/帕宝机器人/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright-core');
+const { pathToFileURL } = require('url');
 
 const SHOT_DIR = path.join(os.tmpdir(), 'djs_shots');
 fs.mkdirSync(SHOT_DIR, { recursive: true });
-const URL = 'file:///E:/%E7%BE%A4%E5%8F%8B%E7%94%9F%E5%AD%98%E5%A4%A7%E5%86%92%E9%99%A9/index.html';
+const URL = pathToFileURL(path.join(__dirname, '..', '..', 'index.html')).href;
 
 let pass = 0, fail = 0;
 function ok(name, cond, extra) {

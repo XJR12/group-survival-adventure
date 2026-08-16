@@ -1,7 +1,8 @@
 // 交易负钱复现（开发用）：node js/debug/trade_repro.js
 const path = require('path');
 const { chromium } = require('C:/Users/帕宝机器人/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright-core');
-const URL = 'file:///E:/%E7%BE%A4%E5%8F%8B%E7%94%9F%E5%AD%98%E5%A4%A7%E5%86%92%E9%99%A9/index.html';
+const { pathToFileURL } = require('url');
+const URL = pathToFileURL(path.join(__dirname, '..', '..', 'index.html')).href;
 
 (async () => {
   const browser = await chromium.launch({
@@ -59,7 +60,7 @@ const URL = 'file:///E:/%E7%BE%A4%E5%8F%8B%E7%94%9F%E5%AD%98%E5%A4%A7%E5%86%92%E
   }
   const totalText = await page.textContent('.modal');
   const m = totalText.match(/合计\s*(\d+)/);
-  console.log('购物车合计(预期120) =', m ? m[1] : '?');
+  console.log('购物车合计(预期60，单价20×3) =', m ? m[1] : '?');
 
   await page.click('text=确认买入');
   await page.waitForTimeout(300);

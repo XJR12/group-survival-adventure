@@ -196,8 +196,7 @@
       const qty = cart[id];
       if (qty <= 0) return;
       const it = Game.item(id);
-      const has = Game.countItem(st, id, 'storage');
-      used += Math.max(0, qty - has) * it.size;
+      used += qty * it.size;
     });
     return used;
   };
@@ -210,9 +209,10 @@
     const price = UI.shopPrice(st, it);
     const cart = UI.tmp.cart || (UI.tmp.cart = {});
     const qty = cart[id] || 0;
-    if (qty * it.size >= it.stack * it.size && it.stack > 0) { alert('已到堆叠上限'); return; }
+    const has = Game.countItem(st, id, 'storage');
+    if (has + qty >= it.stack && it.stack > 0) { alert('已到堆叠上限'); return; }
     if (UI.storageUsedWithCart(st, cart) + it.size > Game.storageCapacity(st)) { alert('储物空间不足'); return; }
-    if (st.funds - qty * price < price) { alert('资金不足'); return; }
+    if ((qty + 1) * price > st.funds) { alert('资金不足'); return; }
     cart[id] = qty + 1;
     UI.render();
     const sc2 = document.getElementById('shop-scroll');
@@ -237,11 +237,9 @@
       if (qty <= 0) return;
       const it = Game.item(id);
       const price = UI.shopPrice(st, it);
-      const has = Game.countItem(st, id, 'storage');
-      const add = qty - has;
-      if (add > 0 && st.funds >= add * price) {
-        st.funds -= add * price;
-        Game.addItem(st, id, add, 'storage');
+      if (st.funds >= qty * price) {
+        st.funds -= qty * price;
+        Game.addItem(st, id, qty, 'storage');
       }
     });
     st.logs = [
@@ -358,15 +356,15 @@
       const it = Game.item(id);
       const has = Game.countItem(st, id, 'storage');
       if ((cart[id] || 0) + has >= it.stack) { alert('已到堆叠上限'); return; }
-      let total = (cart[id] || 0) * it.value;
+      let total = (cart[id] || 0) * UI.shopPrice(st, it);
       let addSize = (cart[id] || 0) * it.size;
       Object.keys(cart).forEach(function (oid) {
         if (oid === id) return;
         const oit = Game.item(oid);
-        total += cart[oid] * oit.value;
+        total += cart[oid] * UI.shopPrice(st, oit);
         addSize += cart[oid] * oit.size;
       });
-      if (st.funds < total + it.value) { alert('资金不足'); return; }
+      if (st.funds < total + UI.shopPrice(st, it)) { alert('资金不足'); return; }
       if (Game.storageUsed(st) + addSize + it.size > Game.storageCapacity(st)) { alert('储物空间不足'); return; }
     }
     cart[id] = (cart[id] || 0) + 1;
@@ -399,7 +397,7 @@
         const add = Math.max(0, Math.min(cart[id], it.stack - has));
         if (add <= 0) return;
         plans.push({ id: id, add: add });
-        total += add * it.value;
+        total += add * UI.shopPrice(st, it);
         addSize += add * it.size;
       });
       if (!total) { alert('还没选要买的东西'); return; }
@@ -467,10 +465,10 @@
     if (mode === 'buy') {
       const rows = shopItems().map(function (it) {
         const qty = (UI.tradeCart || {})[it.id] || 0;
-        return '<div class="shop-row"><div class="info">' + it.emoji + ' ' + it.name + '<br><span class="muted" style="font-size:11px">' + it.desc + ' · 单价 ' + it.value + '元</span></div>'
+        return '<div class="shop-row"><div class="info">' + it.emoji + ' ' + it.name + '<br><span class="muted" style="font-size:11px">' + it.desc + ' · 单价 ' + UI.shopPrice(st, it) + '元</span></div>'
           + '<div class="controls"><button onclick="UI.tradeCartSub(\'' + it.id + '\')">-</button><span style="min-width:22px;text-align:center">' + qty + '</span><button onclick="UI.tradeCartAdd(\'' + it.id + '\')">+</button></div></div>';
       }).join('');
-      const total = Object.keys(UI.tradeCart || {}).reduce(function (s, id) { return s + UI.tradeCart[id] * Game.item(id).value; }, 0);
+      const total = Object.keys(UI.tradeCart || {}).reduce(function (s, id) { return s + UI.tradeCart[id] * UI.shopPrice(st, Game.item(id)); }, 0);
       body = rows + '<div class="muted" style="text-align:center;margin:6px 0">合计 ' + total + ' 元</div>'
         + '<button class="btn primary" onclick="UI.confirmTrade()">✅ 确认买入</button>';
     } else if (mode === 'sell') {

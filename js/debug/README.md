@@ -12,4 +12,4 @@
 
 ## 注意
 
-`ui_smoke.js`、`bug_repro.js`、`trade_repro.js` 里仍硬编码了旧机器路径 `C:/Users/帕宝机器人/...` 和 `E:/群友生存大冒险/...`，迁移到当前目录后需要先改成当前项目路径再运行。
+`ui_smoke.js`、`bug_repro.js`、`trade_repro.js` 已改为自动定位当前项目 `index.html`，可直接运行；需要本机安装 Edge 浏览器。

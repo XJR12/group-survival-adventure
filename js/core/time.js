@@ -32,10 +32,11 @@
     if (state.status.infected) state.attrs.health = Game.clamp(state.attrs.health - 5, 0, 100);
     if (state.attrs.health < hpBefore) logs.push({ text: '健康 -' + (hpBefore - state.attrs.health), cls: 'bad' });
     // 恐黑症：无光源
-    const hasLight = state.flags.light || Game.traitBool(state, 'nightVision') || (Game.hasItem(state, 'flashlight') && Game.hasItem(state, 'battery'));
+    const hasLight = state.flags.light || Game.traitBool(state, 'nightVision') || (Game.hasItem(state, 'flashlight') && Game.hasItem(state, 'battery')) || (hMods && hMods.powerSource);
     if (Game.traitBool(state, 'nyctophobia') && !hasLight) {
-      state.attrs.spirit = Game.clamp(state.attrs.spirit - 2, 0, 100);
-      logs.push({ text: '恐黑症：黑暗让你难以忍受（精神-2）。', cls: 'warn' });
+      const spDrop = Math.round(2 * Game.spiritDecayMult(state));
+      state.attrs.spirit = Game.clamp(state.attrs.spirit - spDrop, 0, 100);
+      logs.push({ text: '恐黑症：黑暗让你难以忍受（精神-' + spDrop + '）。', cls: 'warn' });
     }
     if (state.status.halfDay) {
       state.status.halfDay = false;
@@ -44,19 +45,22 @@
   };
 
   Game.endRound = function (state, logs) {
+    const halfDayActive = !!state.status.halfDay;
     Game.roundDecay(state, logs);
     // 沪羊羊·温室花朵
     if (Game.mod(state, 'spiritPenalty', 0) > 0 && (state.attrs.safety < 30 || state.flags.rain || state.flags.storm)) {
-      state.attrs.spirit = Game.clamp(state.attrs.spirit - 2, 0, 100);
-      logs.push({ text: '温室花朵：恶劣环境让你格外难受（精神-2）。', cls: 'warn' });
+      const spDrop = Math.round(2 * Game.spiritDecayMult(state));
+      state.attrs.spirit = Game.clamp(state.attrs.spirit - spDrop, 0, 100);
+      logs.push({ text: '温室花朵：恶劣环境让你格外难受（精神-' + spDrop + '）。', cls: 'warn' });
     }
     const h = Game.house(state);
     if (h.mods && h.mods.spiritDrain) {
-      state.attrs.spirit = Game.clamp(state.attrs.spirit - Math.round(h.mods.spiritDrain / 3), 0, 100);
+      const spDrop = Math.round(h.mods.spiritDrain / 3 * Game.spiritDecayMult(state));
+      state.attrs.spirit = Game.clamp(state.attrs.spirit - spDrop, 0, 100);
     }
     state.roundInDay++;
     state.actionsLeft--;
-    if (state.status.halfDay) state.actionsLeft--; // 精神类药物昏睡半天
+    if (halfDayActive) state.actionsLeft--; // 精神类药物昏睡半天
     const end = Game.checkEnding(state);
     if (end) { state.ending = end; return; }
     if (state.actionsLeft <= 0) {
@@ -92,7 +96,23 @@
     }
     // 女友
     if (state.girlfriend) {
-      state.girlfriend.mood = Game.clamp(state.girlfriend.mood - 2, 0, 100);
+      // 女友每日消耗 1 份食物，饿肚子会大幅掉心情
+      const gfFoods = state.storage.filter(function (i) { return Game.item(i.itemId).category === 'food'; });
+      const gfAvail = gfFoods.reduce(function (s, i) { return s + i.qty; }, 0);
+      if (gfAvail >= 1) {
+        let left = 1;
+        for (const f of gfFoods) {
+          const take = Math.min(f.qty, Math.ceil(left));
+          f.qty -= take; left -= take;
+          if (f.qty <= 0) state.storage.splice(state.storage.indexOf(f), 1);
+          if (left <= 0) break;
+        }
+        logs.push({ text: '女友吃了今天的口粮。', cls: 'dim' });
+        state.girlfriend.mood = Game.clamp(state.girlfriend.mood - 1, 0, 100);
+      } else {
+        state.girlfriend.mood = Game.clamp(state.girlfriend.mood - 9, 0, 100);
+        logs.push({ text: '家里没有吃的了，女友饿着肚子，脸色很差（女友心情-9）。', cls: 'bad' });
+      }
       if (Math.random() < 0.3) {
         state.attrs.energy = Game.clamp(state.attrs.energy - 1, 0, 100);
         logs.push({ text: '感情日常：陪女友聊了会儿天（精力-1）。', cls: 'dim' });
@@ -124,20 +144,27 @@
     if (state.flags.coldNight === state.day) er *= 0.5;
     state.attrs.energy = Game.clamp(state.attrs.energy + Math.round(er), 0, 100);
     // 精神恢复
-    const sp = Math.round(state.attrs.safety / 20 * (1 + Game.mod(state, 'spiritRecoveryMult', 0)));
+    let sp = Math.round(state.attrs.safety / 20 * (1 + Game.mod(state, 'spiritRecoveryMult', 0)));
+    if (state.girlfriend) sp = Math.round(sp * 1.15); // 精神支柱：精神恢复+15%
     state.attrs.spirit = Game.clamp(state.attrs.spirit + sp, 0, Game.maxAttr(state, 'spirit'));
-    if (state.girlfriend) {
-      state.attrs.spirit = Game.clamp(state.attrs.spirit + 15, 0, Game.maxAttr(state, 'spirit'));
-      logs.push({ text: '精神支柱：女友在身边，你睡得安稳多了（精神+15）。', cls: 'good' });
-    }
+    if (state.girlfriend) logs.push({ text: '精神支柱：女友在身边，你睡得安稳多了（精神恢复+15%）。', cls: 'good' });
     if (state.roommates) {
       state.attrs.spirit = Game.clamp(state.attrs.spirit + 5, 0, 100);
     }
     if (state.pet) {
       state.attrs.spirit = Game.clamp(state.attrs.spirit + 5, 0, 100);
       logs.push({ text: Game.item(state.pet).name + '卧在你脚边，心里暖了一些（精神+5）。', cls: 'good' });
+      if (state.pet === 'cat' && Math.random() < 0.15) {
+        Game.addItem(state, 'crackers', 1, 'storage');
+        logs.push({ text: '猫叼回一只老鼠，你把它处理成了口粮（食物+1）。', cls: 'good' });
+      }
+      if (state.pet === 'dog_l') {
+        const add = Math.round(state.attrs.safety * 0.15);
+        state.attrs.safety = Game.clamp(state.attrs.safety + add, 0, 100);
+        if (add > 0) logs.push({ text: '大型犬警觉地绕着营地巡逻（安全度+' + add + '）。', cls: 'good' });
+      }
     }
-    if (Game.hasItem(state, 'photo')) logs.push({ text: '照片里的人在静静地看着你。', cls: 'dim' });
+    if (Game.hasItem(state, 'photo')) logs.push({ text: '照片里的人在静静地看着你（精神自然衰减-10%）。', cls: 'dim' });
     if (Game.hasItem(state, 'radio') && Game.hasItem(state, 'battery')) {
       state.attrs.spirit = Game.clamp(state.attrs.spirit + 5, 0, 100);
       logs.push({ text: '收音机里的沙沙声陪你入睡（精神+5）。', cls: 'good' });
@@ -199,6 +226,9 @@
     let chance = 26 - Math.round(state.attrs.safety / 4);
     if (alarm) chance -= 25;
     if (watch) chance = Math.round(chance * 0.4);
+    if (state.pet === 'cat') chance = Math.round(chance * 0.9); // 猫：夜间安全感知+10%
+    const hMods = Game.house(state).mods;
+    if (hMods && hMods.safeMove) chance = Math.round(chance * 0.8); // 房车：移动避风，夜袭概率降低
     chance -= Math.round(20 * Game.mod(state, 'sleepPerception', 0));
     chance = Game.clamp(chance, 3, 40);
     if (Math.random() * 100 < chance) {
@@ -227,6 +257,16 @@
       }
     }
     state.flags.oldWoundToday = Game.traitBool(state, 'oldWound') && Math.random() < 0.15;
+    state.flags.oldWoundUsed = false;
+    const hMods2 = Game.house(state).mods || {};
+    state.flags.backPainToday = !!hMods2.backPain && Math.random() < 0.15;
+    state.flags.backPainUsed = false;
+    // 超市仓库：前 3 周偶尔还能翻出存货
+    if (hMods2.richStock && state.day <= 21 && Math.random() < 0.3) {
+      const it = Game.pick(['water', 'crackers', 'can']);
+      Game.addItem(state, it, 1, 'storage');
+      logs.push({ text: '仓库深处还有没清点过的存货（' + Game.item(it).name + ' ×1）。', cls: 'good' });
+    }
     if (Game.traitBool(state, 'dailyReward')) {
       const pool = ['water', 'crackers', 'can', 'bandage', 'battery', 'board', 'candy', 'chocolate'];
       const it = Game.pick(pool);
@@ -243,43 +283,48 @@
       logs.push({ text: '秘密物资点：你取回了补给。', cls: 'good' });
     }
     if (Game.traitBool(state, 'sweetDependency') && state.day - state.status.lastSweetDay >= 3) {
-      state.attrs.spirit = Game.clamp(state.attrs.spirit - 5, 0, 100);
-      logs.push({ text: '甜食依赖：没吃到甜的，你浑身难受（精神-5）。', cls: 'bad' });
+      const spDrop = Math.round(5 * Game.spiritDecayMult(state));
+      state.attrs.spirit = Game.clamp(state.attrs.spirit - spDrop, 0, 100);
+      logs.push({ text: '甜食依赖：没吃到甜的，你浑身难受（精神-' + spDrop + '）。', cls: 'bad' });
     }
     if (state.characterId === 'zhubi') {
       const gap = state.day - state.status.lastGameDay;
       if (gap > 2) {
-        const dec = Math.min(10, 2 + (gap - 2) * 2);
+        const dec = Math.round(Math.min(10, 2 + (gap - 2) * 2) * Game.spiritDecayMult(state));
         state.attrs.spirit = Game.clamp(state.attrs.spirit - dec, 0, 100);
         logs.push({ text: '戒断反应：太久没打游戏，你烦躁不已（精神-' + dec + '）。', cls: 'bad' });
       }
     }
     if (state.status.alcoholDep) {
-      state.attrs.spirit = Game.clamp(state.attrs.spirit - 3, 0, 100);
-      logs.push({ text: '酒精依赖发作，你手抖得厉害（精神-3）。', cls: 'bad' });
+      const spDrop = Math.round(3 * Game.spiritDecayMult(state));
+      state.attrs.spirit = Game.clamp(state.attrs.spirit - spDrop, 0, 100);
+      logs.push({ text: '酒精依赖发作，你手抖得厉害（精神-' + spDrop + '）。', cls: 'bad' });
     }
     if (state.status.smokeAddict) {
       state.attrs.health = Game.clamp(state.attrs.health - 2, 0, 100);
       logs.push({ text: '烟瘾让你咳个不停（健康-2）。', cls: 'bad' });
     }
     if (state.houseId === 'villa_suburb' && Game.daysNoContact(state) >= 3) {
-      state.attrs.spirit = Game.clamp(state.attrs.spirit - 5, 0, 100);
-      logs.push({ text: '大房子里只剩下回声，孤独感蔓延（精神-5）。', cls: 'warn' });
+      const spDrop = Math.round(5 * Game.spiritDecayMult(state));
+      state.attrs.spirit = Game.clamp(state.attrs.spirit - spDrop, 0, 100);
+      logs.push({ text: '大房子里只剩下回声，孤独感蔓延（精神-' + spDrop + '）。', cls: 'warn' });
     }
     const h = Game.house(state);
     if (h.mods && h.mods.darkBase) {
       const hasLight = Game.hasItem(state, 'flashlight') && Game.hasItem(state, 'battery');
       if (!hasLight) {
-        state.attrs.spirit = Game.clamp(state.attrs.spirit - 3, 0, 100);
-        logs.push({ text: '地下没有一丝自然光，黑暗压得人喘不过气（精神-3）。', cls: 'warn' });
+        const spDrop = Math.round(3 * Game.spiritDecayMult(state));
+        state.attrs.spirit = Game.clamp(state.attrs.spirit - spDrop, 0, 100);
+        logs.push({ text: '地下没有一丝自然光，黑暗压得人喘不过气（精神-' + spDrop + '）。', cls: 'warn' });
       } else {
         Game.removeItem(state, 'battery', 1, 'storage');
         logs.push({ text: '手电筒陪你熬过黑夜（电池-1）。', cls: 'dim' });
       }
     }
     if (state.flags.raided && state.day - (state.flags.raidedDay || 999) <= 5) {
-      state.attrs.spirit = Game.clamp(state.attrs.spirit - 5, 0, 100);
-      logs.push({ text: '被抢的阴影挥之不去（精神-5）。', cls: 'warn' });
+      const spDrop = Math.round(5 * Game.spiritDecayMult(state));
+      state.attrs.spirit = Game.clamp(state.attrs.spirit - spDrop, 0, 100);
+      logs.push({ text: '被抢的阴影挥之不去（精神-' + spDrop + '）。', cls: 'warn' });
     }
     if (state.flags.refusedRescue && state.day >= 31) {
       logs.push({ text: '水电网早已彻底中断，每一天都在加倍消耗。', cls: 'bad' });

@@ -38,7 +38,7 @@
 
   // choice: fight / sneak / flee
   Game.resolveCombat = function (state, zone, choice, logs) {
-    const energyCost = Math.max(0, 2 + Game.mod(state, 'combatEnergy', 0));
+    const energyCost = Math.max(0, 2 + Game.mod(state, 'combatEnergy', 0) + (state.pet === 'dog_l' ? -1 : 0)); // 大型犬协助战斗：精力-1
     state.attrs.energy = Game.clamp(state.attrs.energy - energyCost, 0, 100);
     let r;
     if (choice === 'sneak') {
@@ -111,6 +111,14 @@
       }
     } else {
       logs.push({ text: '这里被搜刮得很干净，一无所获。', cls: 'dim' });
+    }
+    // 中型犬：嗅出隐藏物资
+    if (state.pet === 'dog_m' && Math.random() < 0.25) {
+      const hidden = Game.pick(['water', 'crackers', 'can', 'battery']);
+      if (Game.carryFree(state) > 0) {
+        Game.addItem(state, hidden, 1, 'backpack');
+        logs.push({ text: '中型犬嗅出了藏起来的' + Game.item(hidden).name + '（获得×1）！', cls: 'good' });
+      }
     }
     // 线索
     if (zone.tags && zone.tags.indexOf('clue') >= 0 && !state.flags.clue) {
